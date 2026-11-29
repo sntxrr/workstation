@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Element (sntxrr.cloud)
+Comment=Element profile for @sntxrr:sntxrr.cloud
+Exec=/usr/bin/element-desktop --profile sntxrr-cloud %u
+Icon=element-desktop
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
