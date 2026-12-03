@@ -59,6 +59,18 @@ globalArguments:
         test -s /etc/apt/keyrings/fluxer-archive-keyring.gpg &&
         test -s /etc/apt/sources.list.d/fluxer.sources
 
+    - kind: command   # Element repo, per element.io/download Linux docs
+      run: >-
+        set -e;
+        sudo -n curl -fsSL -o /usr/share/keyrings/element-io-archive-keyring.gpg
+        https://packages.element.io/debian/element-io-archive-keyring.gpg;
+        echo 'deb [signed-by=/usr/share/keyrings/element-io-archive-keyring.gpg] https://packages.element.io/debian/ default main'
+        | sudo -n tee /etc/apt/sources.list.d/element-io.list >/dev/null;
+        sudo -n apt-get update -qq
+      unless: >-
+        test -s /usr/share/keyrings/element-io-archive-keyring.gpg &&
+        test -f /etc/apt/sources.list.d/element-io.list
+
     # --- 1Password app + CLI, GitHub CLI, Fluxer ---
     - { kind: package, package: 1password }
     - { kind: package, package: 1password-cli }
@@ -158,4 +170,12 @@ globalArguments:
         sudo -n apt-get install -y "$d";
         rm -rf "$t"
       unless: dpkg-query -W -f='${Version}' obsidian 2>/dev/null | grep -qx '1\.15\.1'
+
+    # --- 9) Element, two Matrix accounts: the default profile (seattlematrix.org) and a
+    #        separate `--profile sntxrr-cloud` (data in ~/.config/Element-sntxrr-cloud).
+    #        Both start at login; logging in to each is manual ---
+    - { kind: package, package: element-desktop }
+    - { kind: file, src: element/element-autostart.desktop, dest: ~/.config/autostart/element-desktop.desktop }
+    - { kind: file, src: element/element-sntxrr-cloud.desktop, dest: ~/.local/share/applications/element-sntxrr-cloud.desktop }
+    - { kind: file, src: element/element-sntxrr-cloud-autostart.desktop, dest: ~/.config/autostart/element-sntxrr-cloud.desktop }
 methods: {}

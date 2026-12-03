@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Element (sntxrr.cloud)
+Comment=Start the sntxrr.cloud Element profile at login
+Exec=/usr/bin/element-desktop --profile sntxrr-cloud
+Icon=element-desktop
+StartupNotify=false
+Terminal=false
+X-GNOME-Autostart-enabled=true
