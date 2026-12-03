@@ -178,4 +178,17 @@ globalArguments:
     - { kind: file, src: element/element-autostart.desktop, dest: ~/.config/autostart/element-desktop.desktop }
     - { kind: file, src: element/element-sntxrr-cloud.desktop, dest: ~/.local/share/applications/element-sntxrr-cloud.desktop }
     - { kind: file, src: element/element-sntxrr-cloud-autostart.desktop, dest: ~/.config/autostart/element-sntxrr-cloud.desktop }
+
+    # --- 10) OpenDeck: the official .deb from nekename/OpenDeck releases, pinned (no apt
+    #         repo, so apt-get upgrade won't update it; bump v + sha together; sha is the
+    #         release asset's GitHub digest). Its login autostart is set in the app ---
+    - kind: command
+      name: opendeck
+      run: >-
+        set -e; v=2.14.3; t=$(mktemp -d); d="$t/opendeck_${v}_amd64.deb";
+        curl -fsSL -o "$d" "https://github.com/nekename/OpenDeck/releases/download/v$v/opendeck_${v}_amd64.deb";
+        echo "436036424d39ced7351057520c564669e8dc1af6d01c72fa1763c7b21a528d7c  $d" | sha256sum -c -;
+        sudo -n apt-get install -y "$d";
+        rm -rf "$t"
+      unless: dpkg-query -W -f='${Version}' opendeck 2>/dev/null | grep -qx '2\.14\.3'
 methods: {}
