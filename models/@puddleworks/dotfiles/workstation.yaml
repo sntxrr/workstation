@@ -334,4 +334,38 @@ globalArguments:
         rm -rf "$t"
       unless: dpkg-query -W -f='${Version}' proton-mail 2>/dev/null | grep -qx '1\.16\.1'
     - { kind: file, src: proton-mail/proton-mail-autostart.desktop, dest: ~/.config/autostart/proton-mail.desktop }
+
+    # --- 18) Spotify, from its apt repo with a keyring scoped to that repo. spotify-client's
+    #         postinst copies its keys into /etc/apt/trusted.gpg.d/ (trusted for EVERY
+    #         source) on every install and upgrade, and has no opt-out, so a dpkg hook
+    #         removes them after each run. The postinst leaves a spotify.list alone if it
+    #         already names the repo, signed-by included. If Spotify rotates its key,
+    #         apt update fails for this repo until the fingerprint here is bumped ---
+    - kind: command   # remove the keys the postinst re-adds, after every dpkg run
+      run: >-
+        printf '%s\n' 'DPkg::Post-Invoke { "rm -f /etc/apt/trusted.gpg.d/spotify*.gpg || true"; };'
+        | sudo -n tee /etc/apt/apt.conf.d/99spotify-scoped-key >/dev/null
+      unless: >-
+        grep -qxF 'DPkg::Post-Invoke { "rm -f /etc/apt/trusted.gpg.d/spotify*.gpg || true"; };'
+        /etc/apt/apt.conf.d/99spotify-scoped-key 2>/dev/null
+    - kind: command   # the repo, only if its key is the one that signs Spotify's InRelease
+      name: spotify-repo
+      run: >-
+        set -e; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT;
+        curl -fsSL -o "$t/k.asc" https://download.spotify.com/debian/pubkey_5384CE82BA52C83A.asc;
+        test "$(gpg --homedir "$t" --batch --show-keys --with-colons "$t/k.asc" | awk -F: '$1=="fpr"{print $10; exit}')"
+        = E1096BCBFF6D418796DE78515384CE82BA52C83A;
+        gpg --homedir "$t" --batch --dearmor < "$t/k.asc"
+        | sudo -n tee /usr/share/keyrings/spotify-archive-keyring.gpg >/dev/null;
+        echo 'deb [signed-by=/usr/share/keyrings/spotify-archive-keyring.gpg] https://repository.spotify.com stable non-free'
+        | sudo -n tee /etc/apt/sources.list.d/spotify.list >/dev/null;
+        sudo -n apt-get update -qq
+      unless: >-
+        test -s /usr/share/keyrings/spotify-archive-keyring.gpg &&
+        grep -qxF 'deb [signed-by=/usr/share/keyrings/spotify-archive-keyring.gpg] https://repository.spotify.com stable non-free'
+        /etc/apt/sources.list.d/spotify.list
+    - kind: command   # remove keys already in trusted.gpg.d (the hook only fires on the next dpkg run)
+      run: sudo -n sh -c 'rm -f /etc/apt/trusted.gpg.d/spotify*.gpg'
+      unless: "! ls /etc/apt/trusted.gpg.d/spotify*.gpg >/dev/null 2>&1"
+    - { kind: package, package: spotify-client }
 methods: {}
