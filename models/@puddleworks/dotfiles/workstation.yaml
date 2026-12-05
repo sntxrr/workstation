@@ -23,8 +23,9 @@ globalArguments:
       run: >-
         set -e; k=https://downloads.1password.com/linux/keys/1password.asc;
         curl -fsSL "$k" | sudo -n gpg --batch --yes --dearmor -o /usr/share/keyrings/1password-archive-keyring.gpg;
-        echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/1password-archive-keyring.gpg] https://downloads.1password.com/linux/debian/amd64 stable main'
-        | sudo -n tee /etc/apt/sources.list.d/1password.list >/dev/null;
+        printf 'Types: deb\nURIs: https://downloads.1password.com/linux/debian/amd64\nSuites: stable\nComponents: main\nArchitectures: amd64\nSigned-By: /usr/share/keyrings/1password-archive-keyring.gpg\n'
+        | sudo -n tee /etc/apt/sources.list.d/1password.sources >/dev/null;
+        sudo -n rm -f /etc/apt/sources.list.d/1password.list;
         sudo -n mkdir -p /etc/debsig/policies/AC2D62742012EA22 /usr/share/debsig/keyrings/AC2D62742012EA22;
         curl -fsSL https://downloads.1password.com/linux/debian/debsig/1password.pol
         | sudo -n tee /etc/debsig/policies/AC2D62742012EA22/1password.pol >/dev/null;
@@ -32,7 +33,8 @@ globalArguments:
         sudo -n apt-get update -qq
       unless: >-
         test -s /usr/share/keyrings/1password-archive-keyring.gpg &&
-        ls /etc/apt/sources.list.d/1password.list /etc/apt/sources.list.d/1password.sources 2>/dev/null | grep -q .
+        test -f /etc/apt/sources.list.d/1password.sources &&
+        ! test -e /etc/apt/sources.list.d/1password.list
     - kind: command   # GitHub CLI repo, per cli.github.com Linux docs
       run: >-
         set -e; sudo -n mkdir -p -m 755 /etc/apt/keyrings;
@@ -45,11 +47,35 @@ globalArguments:
       unless: >-
         test -s /etc/apt/keyrings/githubcli-archive-keyring.gpg &&
         test -f /etc/apt/sources.list.d/github-cli.list
+    - kind: command   # Fluxer repo (deb822 .sources + binary keyring), per pkgs.fluxer.com
+      run: >-
+        set -e; sudo -n install -d -m 0755 /etc/apt/keyrings;
+        sudo -n curl -fsSL -o /etc/apt/keyrings/fluxer-archive-keyring.gpg
+        https://pkgs.fluxer.com/keys/fluxer-archive-keyring.gpg;
+        sudo -n curl -fsSL -o /etc/apt/sources.list.d/fluxer.sources
+        https://pkgs.fluxer.com/deb/fluxer.sources;
+        sudo -n apt-get update -qq
+      unless: >-
+        test -s /etc/apt/keyrings/fluxer-archive-keyring.gpg &&
+        test -s /etc/apt/sources.list.d/fluxer.sources
 
-    # --- 1Password app + CLI, GitHub CLI ---
+    - kind: command   # Element repo, per element.io/download Linux docs
+      run: >-
+        set -e;
+        sudo -n curl -fsSL -o /usr/share/keyrings/element-io-archive-keyring.gpg
+        https://packages.element.io/debian/element-io-archive-keyring.gpg;
+        echo 'deb [signed-by=/usr/share/keyrings/element-io-archive-keyring.gpg] https://packages.element.io/debian/ default main'
+        | sudo -n tee /etc/apt/sources.list.d/element-io.list >/dev/null;
+        sudo -n apt-get update -qq
+      unless: >-
+        test -s /usr/share/keyrings/element-io-archive-keyring.gpg &&
+        test -f /etc/apt/sources.list.d/element-io.list
+
+    # --- 1Password app + CLI, GitHub CLI, Fluxer ---
     - { kind: package, package: 1password }
     - { kind: package, package: 1password-cli }
     - { kind: package, package: gh }
+    - { kind: package, package: fluxer }
 
     # --- 1) starship + CaskaydiaCove Nerd Font (same font as ufo) ---
     - kind: command
@@ -122,6 +148,7 @@ globalArguments:
     #        (installs to /opt/beeper; bump v + sha together to update) ---
     - { kind: package, package: squashfs-tools }
     - { kind: file, src: beeper/build-beeper-deb.sh, dest: ~/.local/bin/build-beeper-deb, mode: "0755" }
+    - { kind: file, src: beeper/beeper-autostart.desktop, dest: ~/.config/autostart/beeper.desktop }   # Beeper can't register itself from /opt
     - kind: command
       run: >-
         set -e; v=4.3.352; t=$(mktemp -d); a="$t/Beeper-$v-x86_64.AppImage";
@@ -144,8 +171,46 @@ globalArguments:
         rm -rf "$t"
       unless: dpkg-query -W -f='${Version}' obsidian 2>/dev/null | grep -qx '1\.15\.1'
 
-    # --- 9) Storage CLIs, for minting screenshot-bucket credentials (scw is item 6).
-    #        All user-local in ~/.local; bump v + sha together to update. ---
+    # --- 9) Element, two Matrix accounts: the default profile (seattlematrix.org) and a
+    #        separate `--profile sntxrr-cloud` (data in ~/.config/Element-sntxrr-cloud).
+    #        Both start at login; logging in to each is manual ---
+    - { kind: package, package: element-desktop }
+    - { kind: file, src: element/element-autostart.desktop, dest: ~/.config/autostart/element-desktop.desktop }
+    - { kind: file, src: element/element-sntxrr-cloud.desktop, dest: ~/.local/share/applications/element-sntxrr-cloud.desktop }
+    - { kind: file, src: element/element-sntxrr-cloud-autostart.desktop, dest: ~/.config/autostart/element-sntxrr-cloud.desktop }
+
+    # --- 10) OpenDeck: the official .deb from nekename/OpenDeck releases, pinned (no apt
+    #         repo, so apt-get upgrade won't update it; bump v + sha together; sha is the
+    #         release asset's GitHub digest). Its login autostart is set in the app ---
+    - kind: command
+      name: opendeck
+      run: >-
+        set -e; v=2.14.3; t=$(mktemp -d); d="$t/opendeck_${v}_amd64.deb";
+        curl -fsSL -o "$d" "https://github.com/nekename/OpenDeck/releases/download/v$v/opendeck_${v}_amd64.deb";
+        echo "436036424d39ced7351057520c564669e8dc1af6d01c72fa1763c7b21a528d7c  $d" | sha256sum -c -;
+        sudo -n apt-get install -y "$d";
+        rm -rf "$t"
+      unless: dpkg-query -W -f='${Version}' opendeck 2>/dev/null | grep -qx '2\.14\.3'
+
+    # --- 11) Slack: the official .deb, pinned as a FLOOR, not an exact version. The .deb
+    #         ships /etc/cron.daily/slack, which adds Slack's packagecloud apt repo, so
+    #         apt-get upgrade moves it past this pin; an exact match would then try (and
+    #         fail) to downgrade on the next converge. Slack publishes no checksum: sha is
+    #         of the .deb as downloaded (latest from slack.com/api/desktop.latestRelease) ---
+    - kind: command
+      name: slack
+      run: >-
+        set -e; v=4.53.292; t=$(mktemp -d); d="$t/slack-desktop-${v}-amd64.deb";
+        curl -fsSL -o "$d" "https://downloads.slack-edge.com/desktop-releases/linux/x64/$v/slack-desktop-${v}-amd64.deb";
+        echo "c6316a7d15ebc17527a287f88aa27bed89869b15f32c5abe610475c134c910fd  $d" | sha256sum -c -;
+        sudo -n apt-get install -y "$d";
+        rm -rf "$t"
+      unless: >-
+        v=$(dpkg-query -W -f='${Version}' slack-desktop 2>/dev/null) &&
+        dpkg --compare-versions "$v" ge 4.53.292
+
+    # --- 12) Storage CLIs, for minting screenshot-bucket credentials (scw is item 6).
+    #         All user-local in ~/.local; bump v + sha together to update. ---
     - kind: command   # Backblaze B2; sha256 from the release's b2-linux_hashes.txt
       run: >-
         set -e; v=5.0.3; t=$(mktemp -d); cd "$t";
@@ -179,7 +244,7 @@ globalArguments:
       unless: >-
         grep -q '"version": "1\.0\.0-rc\.6"' ~/.local/lib/node_modules/cf/package.json 2>/dev/null
 
-    # --- 10) Flameshot + flameshot-python-uploader (uploads to our own storage, not Imgur).
+    # --- 13) Flameshot + flameshot-python-uploader (uploads to our own storage, not Imgur).
     #         Flathub, not apt: apt has 12.1.0, which predates usable COSMIC/Wayland capture. ---
     - { kind: package, package: wl-clipboard }   # wl-copy puts the URL on the clipboard
     - kind: command
@@ -195,7 +260,7 @@ globalArguments:
         tar -xzf "$f.tar.gz"; mkdir -p ~/.local/bin; install -m 0755 "$f/uv" "$f/uvx" ~/.local/bin/;
         cd /; rm -rf "$t"
       unless: ~/.local/bin/uv --version 2>/dev/null | grep -q '^uv 0\.13\.10 '
-    # --- 11) Google Chrome, for the Claude in Chrome extension (drives dashboards that have no API
+    # --- 14) Google Chrome, for the Claude in Chrome extension (drives dashboards that have no API
     #         path, e.g. minting R2 tokens). Flathub per-user, no sudo; the app fetches Google's build. ---
     - kind: command
       run: >-
