@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Slack
+Comment=Start Slack at login
+Exec=/usr/bin/slack
+Icon=/usr/share/pixmaps/slack.png
+StartupNotify=false
+Terminal=false
+X-GNOME-Autostart-enabled=true
