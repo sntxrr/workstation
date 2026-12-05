@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Proton Mail
+Comment=Start Proton Mail at login
+Exec=/usr/bin/proton-mail
+Icon=proton-mail
+StartupNotify=false
+Terminal=false
+X-GNOME-Autostart-enabled=true

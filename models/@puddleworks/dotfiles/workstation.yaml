@@ -224,24 +224,45 @@ globalArguments:
         rm -rf "$t"
       unless: dpkg-query -W -f='${Version}' opendeck 2>/dev/null | grep -qx '2\.14\.3'
 
-    # --- 13) Slack: the official .deb, pinned as a FLOOR, not an exact version. The .deb
-    #         ships /etc/cron.daily/slack, which adds Slack's packagecloud apt repo, so
-    #         apt-get upgrade moves it past this pin; an exact match would then try (and
-    #         fail) to downgrade on the next converge. Slack publishes no checksum: sha is
-    #         of the .deb as downloaded (latest from slack.com/api/desktop.latestRelease) ---
-    - kind: command
-      name: slack
+    # --- 13) Slack, from Slack's packagecloud apt repo with a keyring scoped to that repo.
+    #         The .deb ships /etc/cron.daily/slack, which would add the repo itself and put
+    #         its keys in /etc/apt/trusted.gpg.d/, where apt trusts them for EVERY source.
+    #         /etc/default/slack switches that off, and the repo goes in slack-desktop.sources,
+    #         because the job rewrites any slack.list that isn't its own unscoped line ---
+    - kind: command   # stop the daily job adding the repo or keys (its supported off switch)
       run: >-
-        set -e; v=4.53.292; t=$(mktemp -d); d="$t/slack-desktop-${v}-amd64.deb";
-        curl -fsSL -o "$d" "https://downloads.slack-edge.com/desktop-releases/linux/x64/$v/slack-desktop-${v}-amd64.deb";
-        echo "c6316a7d15ebc17527a287f88aa27bed89869b15f32c5abe610475c134c910fd  $d" | sha256sum -c -;
-        sudo -n apt-get install -y "$d";
-        rm -rf "$t"
+        printf 'repo_add_once="false"\nrepo_reenable_on_distupgrade="false"\n'
+        | sudo -n tee /etc/default/slack >/dev/null
       unless: >-
-        v=$(dpkg-query -W -f='${Version}' slack-desktop 2>/dev/null) &&
-        dpkg --compare-versions "$v" ge 4.53.292
+        grep -qx 'repo_add_once="false"' /etc/default/slack 2>/dev/null &&
+        grep -qx 'repo_reenable_on_distupgrade="false"' /etc/default/slack
+    - kind: command   # remove anything the job already added system-wide
+      run: >-
+        sudo -n rm -f /etc/apt/trusted.gpg.d/packagecloud.gpg /etc/apt/trusted.gpg.d/slack-desktop.gpg
+        /etc/apt/sources.list.d/slack.list
+      unless: >-
+        ! test -e /etc/apt/trusted.gpg.d/packagecloud.gpg &&
+        ! test -e /etc/apt/trusted.gpg.d/slack-desktop.gpg &&
+        ! test -e /etc/apt/sources.list.d/slack.list
+    - kind: command   # the repo, only if its key is the one packagecloud signs Slack's InRelease with
+      name: slack-repo
+      run: >-
+        set -e; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT;
+        curl -fsSL -o "$t/k.asc" https://packagecloud.io/slacktechnologies/slack/gpgkey;
+        test "$(gpg --homedir "$t" --batch --show-keys --with-colons "$t/k.asc" | awk -F: '$1=="fpr"{print $10; exit}')"
+        = DB085A08CA13B8ACB917E0F6D938EC0D038651BD;
+        gpg --homedir "$t" --batch --dearmor < "$t/k.asc"
+        | sudo -n tee /usr/share/keyrings/slack-archive-keyring.gpg >/dev/null;
+        printf 'Types: deb\nURIs: https://packagecloud.io/slacktechnologies/slack/debian/\nSuites: jessie\nComponents: main\nArchitectures: amd64\nSigned-By: /usr/share/keyrings/slack-archive-keyring.gpg\n'
+        | sudo -n tee /etc/apt/sources.list.d/slack-desktop.sources >/dev/null;
+        sudo -n apt-get update -qq
+      unless: >-
+        test -s /usr/share/keyrings/slack-archive-keyring.gpg &&
+        test -f /etc/apt/sources.list.d/slack-desktop.sources
+    - { kind: package, package: slack-desktop }
+    - { kind: file, src: slack/slack-autostart.desktop, dest: ~/.config/autostart/slack.desktop }
 
-    # --- 12) Storage CLIs, for minting screenshot-bucket credentials (scw is item 6).
+    # --- 14) Storage CLIs, for minting screenshot-bucket credentials (scw is item 6).
     #         All user-local in ~/.local; bump v + sha together to update. ---
     - kind: command   # Backblaze B2; sha256 from the release's b2-linux_hashes.txt
       run: >-
@@ -276,7 +297,7 @@ globalArguments:
       unless: >-
         grep -q '"version": "1\.0\.0-rc\.6"' ~/.local/lib/node_modules/cf/package.json 2>/dev/null
 
-    # --- 13) Flameshot + flameshot-python-uploader (uploads to our own storage, not Imgur).
+    # --- 15) Flameshot + flameshot-python-uploader (uploads to our own storage, not Imgur).
     #         Flathub, not apt: apt has 12.1.0, which predates usable COSMIC/Wayland capture. ---
     - { kind: package, package: wl-clipboard }   # wl-copy puts the URL on the clipboard
     - kind: command
@@ -292,11 +313,25 @@ globalArguments:
         tar -xzf "$f.tar.gz"; mkdir -p ~/.local/bin; install -m 0755 "$f/uv" "$f/uvx" ~/.local/bin/;
         cd /; rm -rf "$t"
       unless: ~/.local/bin/uv --version 2>/dev/null | grep -q '^uv 0\.13\.10 '
-    # --- 14) Google Chrome, for the Claude in Chrome extension (drives dashboards that have no API
+    # --- 16) Google Chrome, for the Claude in Chrome extension (drives dashboards that have no API
     #         path, e.g. minting R2 tokens). Flathub per-user, no sudo; the app fetches Google's build. ---
     - kind: command
       run: >-
         flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo &&
         flatpak install --user -y --noninteractive flathub com.google.Chrome
       unless: flatpak info --user com.google.Chrome >/dev/null 2>&1
+
+    # --- 17) Proton Mail: the official .deb, pinned (no apt repo, so apt-get upgrade won't
+    #         update it; bump v + sha together). sha512 is the one Proton publishes in
+    #         proton.me/download/mail/linux/version.json. Starts at login ---
+    - kind: command
+      name: proton-mail
+      run: >-
+        set -e; v=1.16.1; t=$(mktemp -d); d="$t/ProtonMail-desktop-beta.deb";
+        curl -fsSL -o "$d" "https://proton.me/download/mail/linux/$v/ProtonMail-desktop-beta.deb";
+        echo "5e2585499351eaf025add077823e3a842833c57922274a7605aca93f56a4af7584133626b869ffe6e10db81e2b82004b9d122b229d9fd53ce1b37be894c51905  $d" | sha512sum -c -;
+        sudo -n apt-get install -y "$d";
+        rm -rf "$t"
+      unless: dpkg-query -W -f='${Version}' proton-mail 2>/dev/null | grep -qx '1\.16\.1'
+    - { kind: file, src: proton-mail/proton-mail-autostart.desktop, dest: ~/.config/autostart/proton-mail.desktop }
 methods: {}
