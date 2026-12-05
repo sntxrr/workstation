@@ -256,9 +256,13 @@ globalArguments:
         printf 'Types: deb\nURIs: https://packagecloud.io/slacktechnologies/slack/debian/\nSuites: jessie\nComponents: main\nArchitectures: amd64\nSigned-By: /usr/share/keyrings/slack-archive-keyring.gpg\n'
         | sudo -n tee /etc/apt/sources.list.d/slack-desktop.sources >/dev/null;
         sudo -n apt-get update -qq
-      unless: >-
+      unless: >-   # also re-fetch if the pinned key is missing or expires within 30 days
         test -s /usr/share/keyrings/slack-archive-keyring.gpg &&
-        test -f /etc/apt/sources.list.d/slack-desktop.sources
+        test -f /etc/apt/sources.list.d/slack-desktop.sources &&
+        { t=$(mktemp -d); ok=$(gpg --homedir "$t" --batch --show-keys --with-colons /usr/share/keyrings/slack-archive-keyring.gpg 2>/dev/null
+        | awk -F: -v fpr=DB085A08CA13B8ACB917E0F6D938EC0D038651BD -v lim=$(( $(date +%s) + 2592000 ))
+        '$1=="fpr" && $10==fpr {f=1} ($1=="pub" || $1=="sub") && $7!="" && $7<lim {e=1} END {print (f && !e) ? "ok" : "stale"}');
+        rm -rf "$t"; test "$ok" = ok; }
     - { kind: package, package: slack-desktop }
     - { kind: file, src: slack/slack-autostart.desktop, dest: ~/.config/autostart/slack.desktop }
 
@@ -360,10 +364,14 @@ globalArguments:
         echo 'deb [signed-by=/usr/share/keyrings/spotify-archive-keyring.gpg] https://repository.spotify.com stable non-free'
         | sudo -n tee /etc/apt/sources.list.d/spotify.list >/dev/null;
         sudo -n apt-get update -qq
-      unless: >-
+      unless: >-   # also re-fetch if the pinned key is missing or expires within 30 days
         test -s /usr/share/keyrings/spotify-archive-keyring.gpg &&
         grep -qxF 'deb [signed-by=/usr/share/keyrings/spotify-archive-keyring.gpg] https://repository.spotify.com stable non-free'
-        /etc/apt/sources.list.d/spotify.list
+        /etc/apt/sources.list.d/spotify.list &&
+        { t=$(mktemp -d); ok=$(gpg --homedir "$t" --batch --show-keys --with-colons /usr/share/keyrings/spotify-archive-keyring.gpg 2>/dev/null
+        | awk -F: -v fpr=E1096BCBFF6D418796DE78515384CE82BA52C83A -v lim=$(( $(date +%s) + 2592000 ))
+        '$1=="fpr" && $10==fpr {f=1} ($1=="pub" || $1=="sub") && $7!="" && $7<lim {e=1} END {print (f && !e) ? "ok" : "stale"}');
+        rm -rf "$t"; test "$ok" = ok; }
     - kind: command   # remove keys already in trusted.gpg.d (the hook only fires on the next dpkg run)
       run: sudo -n sh -c 'rm -f /etc/apt/trusted.gpg.d/spotify*.gpg'
       unless: "! ls /etc/apt/trusted.gpg.d/spotify*.gpg >/dev/null 2>&1"
