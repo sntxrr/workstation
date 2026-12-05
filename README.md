@@ -22,8 +22,13 @@ setup. Every step is skipped if it's already done.
 
 | Behavior | Manages |
 |---|---|
-| `workstation` | swamp, 1Password app + CLI, gh, starship + CaskaydiaCove Nerd Font, zsh + `.zshrc`, lla + synthwave_84 theme, exe.dev host key + agent skill, git config, Scaleway CLI, Beeper Desktop (AppImage repackaged as a `.deb`), Obsidian (official `.deb`, pinned), Fluxer (from its apt repo), Element (apt repo; default + `sntxrr-cloud` profiles, both at login), OpenDeck (official `.deb`, pinned), storage CLIs (`b2`, AWS CLI v2, Cloudflare `cf` + Node LTS), Flameshot (Flathub) + `wl-clipboard` + `uv`, Google Chrome (Flathub, for Claude in Chrome) |
+| `workstation` | swamp, 1Password app + CLI, gh, starship + CaskaydiaCove Nerd Font, zsh + `.zshrc`, lla + synthwave_84 theme, exe.dev host key + agent skill, git config, Scaleway CLI, Beeper Desktop (AppImage repackaged as a `.deb`), Claude Code status line, Herdr nightwire layout, Obsidian (official `.deb`, pinned), Fluxer (from its apt repo), Element (apt repo; default + `sntxrr-cloud` profiles, both at login), OpenDeck (official `.deb`, pinned), Slack (official `.deb`, floor-pinned), storage CLIs (`b2`, AWS CLI v2, Cloudflare `cf` + Node LTS), Flameshot (Flathub) + `wl-clipboard` + `uv`, Google Chrome (Flathub, for Claude in Chrome) |
 | `workstation-private` | `~/.zshrc.local`, written from 1Password at apply time |
+| `ufo` | The Mac mini, over ssh from here: starship config, Claude Code status line, Herdr nightwire layout |
+
+The Herdr layout is [jpisgeek/nightwire](https://github.com/jpisgeek/nightwire),
+installed by its own `install.sh` from a pinned commit; nothing of it is kept
+in this repo. A `jq` step then applies my two size tweaks to the layout.
 
 Source files live in `dotfiles/`; the item lists are in
 `models/@puddleworks/dotfiles/`.
