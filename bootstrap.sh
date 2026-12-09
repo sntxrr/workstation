@@ -7,6 +7,14 @@
 # need to prompt on the terminal.) Safe to re-run: finished steps are skipped.
 set -eu
 
+# Linux (Pop!_OS) only for now. Everything below assumes apt and Linux
+# binaries, and every item in `workstation` is tagged `os: [linux]`.
+case "$(uname -s)" in
+  Linux) ;;
+  *) echo "bootstrap.sh: Linux only for now; this is $(uname -s). Nothing was changed." >&2
+     exit 1 ;;
+esac
+
 REPO_URL="${REPO_URL:-https://github.com/sntxrr/workstation.git}"
 REPO_DIR="${REPO_DIR:-$HOME/git/workstation}"
 export PATH="$HOME/.local/bin:$PATH"
@@ -23,6 +31,7 @@ command -v curl >/dev/null 2>&1 || need="$need curl"
 command -v git  >/dev/null 2>&1 || need="$need git"
 if [ -n "$need" ]; then
   echo "==> installing$need"
+  # shellcheck disable=SC2086  # $need is a space-separated package list; split on purpose
   sudo apt-get update -qq && sudo apt-get install -y $need
 fi
 
