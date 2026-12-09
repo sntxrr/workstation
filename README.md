@@ -47,6 +47,10 @@ per call by `op run`.
 
 ## Notes
 
+- Linux only for now. Every item in `workstation` and `workstation-private`
+  is tagged `os: [linux]`, so on a Mac they report `skipped` instead of
+  installing Linux binaries, and `bootstrap.sh` exits before changing anything.
+  macOS support means adding `os: [darwin]` items alongside them.
 - Commands are guarded by `unless`; a guard that only checks "is it installed?"
   won't upgrade. lla and scw pin versions, so bumping the pin reinstalls them.
 - Managed files are copies: edit them here, not in `~`, or the next `apply`

@@ -11,6 +11,7 @@ globalArguments:
   sourceDir: dotfiles
   items:
     - kind: file
+      os: [linux]
       dest: ~/.zshrc.local
       mode: "0600"
       content: "${{ vault.get('secrets', 'zshrc-local') }}"
