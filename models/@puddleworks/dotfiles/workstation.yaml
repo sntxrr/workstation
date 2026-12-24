@@ -417,7 +417,7 @@ globalArguments:
     #         in-app toggle off so Discord doesn't rewrite it ---
     - { os: [linux], kind: file, src: discord/discord-autostart.desktop, dest: ~/.config/autostart/discord.desktop }
 
-    # --- 20) asdf, for per-project Go and Python versions. .zshrc already puts
+    # --- 20) asdf, for per-project Go, Python and Rust versions. .zshrc already puts
     #         ~/.asdf/shims on PATH. Bump v + sha together (sha is the release asset's
     #         GitHub digest). Plugins run as shell code on every install, so each is
     #         pinned to a commit. Versions themselves are per project or user
@@ -452,6 +452,16 @@ globalArguments:
       unless: >-
         test "$(git -C ~/.asdf/plugins/python rev-parse HEAD 2>/dev/null)"
         = abc2a03863e4d569b4f9de0d0efc1a88d96c2c12
+    - kind: command   # installs Rust's official builds, but doesn't check their sha256
+      os: [linux]
+      name: asdf-rust
+      run: >-
+        set -e; export PATH="$HOME/.local/bin:$PATH" ASDF_DATA_DIR="$HOME/.asdf";
+        test -d ~/.asdf/plugins/rust || asdf plugin add rust https://github.com/asdf-community/asdf-rust.git;
+        asdf plugin update rust bb9de4503b55fd290fcc95f55df1b439d4d1513c
+      unless: >-
+        test "$(git -C ~/.asdf/plugins/rust rev-parse HEAD 2>/dev/null)"
+        = bb9de4503b55fd290fcc95f55df1b439d4d1513c
     # The python plugin compiles CPython; without these it builds but lacks ssl, sqlite3, etc.
     - { os: [linux], kind: package, package: build-essential }
     - { os: [linux], kind: package, package: libssl-dev }
