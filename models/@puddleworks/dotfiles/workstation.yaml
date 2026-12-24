@@ -408,4 +408,51 @@ globalArguments:
       run: sudo -n sh -c 'rm -f /etc/apt/trusted.gpg.d/spotify*.gpg'
       unless: "! ls /etc/apt/trusted.gpg.d/spotify*.gpg >/dev/null 2>&1"
     - { os: [linux], kind: package, package: spotify-client }
+
+    # --- 20) asdf, for per-project Go and Python versions. .zshrc already puts
+    #         ~/.asdf/shims on PATH. Bump v + sha together (sha is the release asset's
+    #         GitHub digest). Plugins run as shell code on every install, so each is
+    #         pinned to a commit. Versions themselves are per project or user
+    #         (`asdf install golang <v>`, `asdf set`), not managed here ---
+    - kind: command
+      os: [linux]
+      name: asdf
+      run: >-
+        set -e; v=0.20.3; f=asdf-v$v-linux-amd64.tar.gz; t=$(mktemp -d); cd "$t";
+        curl -fsSLO "https://github.com/asdf-vm/asdf/releases/download/v$v/$f";
+        echo "25b1521a800d1f6b4428666e17bea39e6f6775823b0713695a884b0589ccab13  $f" | sha256sum -c -;
+        tar -xzf "$f"; mkdir -p ~/.local/bin; install -m 0755 asdf ~/.local/bin/asdf;
+        cd /; rm -rf "$t"
+      unless: ~/.local/bin/asdf --version 2>/dev/null | grep -q 'v0\.20\.3 '
+    - kind: command
+      os: [linux]
+      name: asdf-golang
+      run: >-
+        set -e; export PATH="$HOME/.local/bin:$PATH" ASDF_DATA_DIR="$HOME/.asdf";
+        test -d ~/.asdf/plugins/golang || asdf plugin add golang https://github.com/asdf-community/asdf-golang.git;
+        asdf plugin update golang a75b761963d8e6eda1a185c73476da8a75b8d300
+      unless: >-
+        test "$(git -C ~/.asdf/plugins/golang rev-parse HEAD 2>/dev/null)"
+        = a75b761963d8e6eda1a185c73476da8a75b8d300
+    - kind: command
+      os: [linux]
+      name: asdf-python
+      run: >-
+        set -e; export PATH="$HOME/.local/bin:$PATH" ASDF_DATA_DIR="$HOME/.asdf";
+        test -d ~/.asdf/plugins/python || asdf plugin add python https://github.com/asdf-community/asdf-python.git;
+        asdf plugin update python abc2a03863e4d569b4f9de0d0efc1a88d96c2c12
+      unless: >-
+        test "$(git -C ~/.asdf/plugins/python rev-parse HEAD 2>/dev/null)"
+        = abc2a03863e4d569b4f9de0d0efc1a88d96c2c12
+    # The python plugin compiles CPython; without these it builds but lacks ssl, sqlite3, etc.
+    - { os: [linux], kind: package, package: build-essential }
+    - { os: [linux], kind: package, package: libssl-dev }
+    - { os: [linux], kind: package, package: zlib1g-dev }
+    - { os: [linux], kind: package, package: libbz2-dev }
+    - { os: [linux], kind: package, package: libreadline-dev }
+    - { os: [linux], kind: package, package: libsqlite3-dev }
+    - { os: [linux], kind: package, package: libffi-dev }
+    - { os: [linux], kind: package, package: liblzma-dev }
+    - { os: [linux], kind: package, package: libncurses-dev }
+    - { os: [linux], kind: package, package: tk-dev }
 methods: {}
