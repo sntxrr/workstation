@@ -360,12 +360,12 @@ globalArguments:
       os: [linux]
       name: proton-mail
       run: >-
-        set -e; v=1.16.1; t=$(mktemp -d); d="$t/ProtonMail-desktop-beta.deb";
+        set -e; v=1.17.0; t=$(mktemp -d); d="$t/ProtonMail-desktop-beta.deb";
         curl -fsSL -o "$d" "https://proton.me/download/mail/linux/$v/ProtonMail-desktop-beta.deb";
-        echo "5e2585499351eaf025add077823e3a842833c57922274a7605aca93f56a4af7584133626b869ffe6e10db81e2b82004b9d122b229d9fd53ce1b37be894c51905  $d" | sha512sum -c -;
+        echo "6cd263aca9985fb8dddc8118bcf948f3ac798a72d8035aa0ebce627c41ab91c361f1a053c849a49cdf2a512bd7356bc7ce5529453800028ad785ba69a170f09d  $d" | sha512sum -c -;
         sudo -n apt-get install -y "$d";
         rm -rf "$t"
-      unless: dpkg-query -W -f='${Version}' proton-mail 2>/dev/null | grep -qx '1\.16\.1'
+      unless: dpkg-query -W -f='${Version}' proton-mail 2>/dev/null | grep -qx '1\.17\.0'
     - { os: [linux], kind: file, src: proton-mail/proton-mail-autostart.desktop, dest: ~/.config/autostart/proton-mail.desktop }
 
     # --- 18) Spotify, from its apt repo with a keyring scoped to that repo. spotify-client's
