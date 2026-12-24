@@ -409,6 +409,14 @@ globalArguments:
       unless: "! ls /etc/apt/trusted.gpg.d/spotify*.gpg >/dev/null 2>&1"
     - { os: [linux], kind: package, package: spotify-client }
 
+    # --- 19) Discord at login. Discord itself (the official .deb) is installed by hand, not
+    #         here. Its in-app "Open Discord" toggle writes this same file pointing at its
+    #         versioned ~/.config/discord/app-<v>/Discord, which its updater deletes on the
+    #         next update, so the entry dangles and Discord stops starting. This one uses
+    #         the stable /usr/bin/discord launcher (it runs the updater first); keep the
+    #         in-app toggle off so Discord doesn't rewrite it ---
+    - { os: [linux], kind: file, src: discord/discord-autostart.desktop, dest: ~/.config/autostart/discord.desktop }
+
     # --- 20) asdf, for per-project Go and Python versions. .zshrc already puts
     #         ~/.asdf/shims on PATH. Bump v + sha together (sha is the release asset's
     #         GitHub digest). Plugins run as shell code on every install, so each is
