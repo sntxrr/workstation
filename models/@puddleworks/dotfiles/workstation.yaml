@@ -491,4 +491,24 @@ globalArguments:
       name: claude-desktop-kvm-group
       run: sudo -n usermod -aG kvm "$(id -un)"
       unless: id -nG "$(id -un)" | grep -qw kvm
+    # --- 22) Dropbox: the official .deb, pinned (bump v + sha together; sha is the SHA256 in
+    #         the signed apt index at linux.dropbox.com/ubuntu). Its postinst only adds the
+    #         apt repo on Ubuntu/Debian, not Pop, so apt-get upgrade won't update it. The .deb
+    #         is just the launcher: `dropbox start -i` downloads the daemon to ~/.dropbox-dist,
+    #         which then updates itself. python3-gpg is what lets the launcher verify that
+    #         download's signature (without it, it only warns). The autostart file is a copy of
+    #         the package's own dropbox.desktop, because `dropbox autostart y` writes that same
+    #         file. Signing in is manual ---
+    - { os: [linux], kind: package, package: python3-gpg }
+    - kind: command
+      os: [linux]
+      name: dropbox
+      run: >-
+        set -e; v=2026.09.28; t=$(mktemp -d); d="$t/dropbox_${v}_amd64.deb";
+        curl -fsSL -o "$d" "https://linux.dropbox.com/packages/ubuntu/dropbox_${v}_amd64.deb";
+        echo "e9d16490e9a346a09fa7c3f9afddc2ab8c18266576d99ce72673c75122fb3ca1  $d" | sha256sum -c -;
+        sudo -n apt-get install -y "$d";
+        rm -rf "$t"
+      unless: dpkg-query -W -f='${Version}' dropbox 2>/dev/null | grep -qx '2026\.09\.28'
+    - { os: [linux], kind: file, src: dropbox/dropbox-autostart.desktop, dest: ~/.config/autostart/dropbox.desktop }
 methods: {}
