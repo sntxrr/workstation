@@ -463,4 +463,32 @@ globalArguments:
     - { os: [linux], kind: package, package: liblzma-dev }
     - { os: [linux], kind: package, package: libncurses-dev }
     - { os: [linux], kind: package, package: tk-dev }
+    # --- 21) Claude Desktop (Linux beta), from Anthropic's apt repo; updates come with apt
+    #         upgrade. The package's postinst rewrites the same keyring on every install, but
+    #         leaves a claude-desktop.list it didn't write alone, so this entry stays ours.
+    #         Its recommended packages (qemu-system-x86, ovmf, virtiofsd) run Cowork's VM,
+    #         which also needs the kvm group: log out and back in after the first apply.
+    #         Signing in is manual ---
+    - kind: command   # the repo, only if its key has the fingerprint Anthropic publishes (code.claude.com/docs/en/desktop-linux)
+      os: [linux]
+      name: claude-desktop-repo
+      run: >-
+        set -e; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT;
+        curl -fsSL -o "$t/k.asc" https://downloads.claude.ai/claude-desktop/key.asc;
+        test "$(gpg --homedir "$t" --batch --show-keys --with-colons "$t/k.asc" | awk -F: '$1=="fpr"{print $10}')"
+        = 31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE;
+        sudo -n install -m 0644 "$t/k.asc" /usr/share/keyrings/claude-desktop-archive-keyring.asc;
+        echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/claude-desktop-archive-keyring.asc] https://downloads.claude.ai/claude-desktop/apt/stable stable main'
+        | sudo -n tee /etc/apt/sources.list.d/claude-desktop.list >/dev/null;
+        sudo -n apt-get update -qq
+      unless: >-
+        test -s /usr/share/keyrings/claude-desktop-archive-keyring.asc &&
+        grep -qxF 'deb [arch=amd64 signed-by=/usr/share/keyrings/claude-desktop-archive-keyring.asc] https://downloads.claude.ai/claude-desktop/apt/stable stable main'
+        /etc/apt/sources.list.d/claude-desktop.list
+    - { os: [linux], kind: package, package: claude-desktop }
+    - kind: command   # Cowork opens /dev/kvm and /dev/vhost-vsock, both root:kvm 0660
+      os: [linux]
+      name: claude-desktop-kvm-group
+      run: sudo -n usermod -aG kvm "$(id -un)"
+      unless: id -nG "$(id -un)" | grep -qw kvm
 methods: {}
